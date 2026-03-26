@@ -69,19 +69,19 @@ export default function VisaCalculator() {
   const maxStay = calcMaxStayFrom(trips, rule, today)
   const usedPct = Math.min(100, (daysUsed / rule.maxDays) * 100)
 
-  const statusColor =
-    daysRemaining <= 0
-      ? "text-red-500"
-      : daysRemaining <= rule.maxDays * 0.2
-        ? "text-amber-500"
-        : "text-emerald-500"
+  const availableDays = maxStay ? maxStay.days : 0
 
-  const barColor =
-    daysRemaining <= 0
-      ? "bg-red-500"
-      : daysRemaining <= rule.maxDays * 0.2
-        ? "bg-amber-400"
-        : "bg-emerald-500"
+  const statusColor = !maxStay
+    ? "text-red-500"
+    : availableDays <= rule.maxDays * 0.2
+      ? "text-amber-500"
+      : "text-emerald-500"
+
+  const barColor = !maxStay
+    ? "bg-red-500"
+    : availableDays <= rule.maxDays * 0.2
+      ? "bg-amber-400"
+      : "bg-emerald-500"
 
   if (!ready) return null
 
@@ -148,16 +148,23 @@ export default function VisaCalculator() {
         <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col sm:flex-row gap-5 sm:items-center">
           <div className="shrink-0">
             <p className="text-[10px] uppercase tracking-widest text-zinc-400">
-              Days remaining
+              Days available from today
             </p>
             <p
               className={`text-6xl font-bold tabular-nums mt-0.5 ${statusColor}`}
             >
-              {Math.max(0, daysRemaining)}
+              {availableDays >= 365 ? "365+" : availableDays}
             </p>
-            <p className="text-xs text-zinc-400 mt-1">
-              {daysUsed} of {rule.maxDays} used · last {rule.windowDays} days
-            </p>
+            {maxStay && maxStay.days < 365 && (
+              <p className="text-xs text-zinc-400 mt-1">
+                until{" "}
+                {maxStay.until.toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                })}
+              </p>
+            )}
           </div>
           <div className="flex-1 space-y-2.5">
             <div className="h-1.5 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
@@ -168,24 +175,11 @@ export default function VisaCalculator() {
             </div>
             {maxStay ? (
               <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                Entering today you can stay{" "}
-                <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                  {maxStay.days >= 365 ? "365+" : maxStay.days} day
-                  {maxStay.days !== 1 ? "s" : ""}
+                {daysRemaining} of {rule.maxDays} days left in current window
+                <span className="text-zinc-400">
+                  {" "}
+                  · snapshot as of today, last {rule.windowDays} days
                 </span>
-                {maxStay.days < 365 && (
-                  <>
-                    {" "}
-                    until{" "}
-                    <span className="font-semibold text-zinc-800 dark:text-zinc-200">
-                      {maxStay.until.toLocaleDateString("en-US", {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                      })}
-                    </span>
-                  </>
-                )}
               </p>
             ) : (
               <p className="text-sm font-medium text-red-500">
