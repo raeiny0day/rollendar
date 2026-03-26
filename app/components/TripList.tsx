@@ -1,14 +1,16 @@
-import type { Trip } from '../lib/types'
+import type { Trip, Zone } from '../lib/types'
 import { formatShort, diffInDays, parseDate } from '../lib/dates'
 import { tripEffectiveLastDay } from '../lib/calculator'
+import { ZONE_COLOR_PALETTE } from '../lib/zones'
 
 type Props = {
   trips: Trip[]
+  zones: Zone[]
   onDelete: (id: string) => void
   onToggleExitCounts: (id: string) => void
 }
 
-export default function TripList({ trips, onDelete, onToggleExitCounts }: Props) {
+export default function TripList({ trips, zones, onDelete, onToggleExitCounts }: Props) {
   const sorted = [...trips].sort((a, b) => b.entry.localeCompare(a.entry))
 
   return (
@@ -16,9 +18,11 @@ export default function TripList({ trips, onDelete, onToggleExitCounts }: Props)
       {sorted.map(trip => {
         const last = tripEffectiveLastDay(trip)
         const days = Math.max(0, diffInDays(last, parseDate(trip.entry)) + 1)
+        const zone = zones.find(z => z.id === trip.zoneId)
+        const colors = ZONE_COLOR_PALETTE[(zone?.colorIdx ?? 0) % ZONE_COLOR_PALETTE.length]
         return (
           <div key={trip.id} className="flex items-center gap-3 py-2.5">
-            <div className="w-2 h-2 rounded-full bg-indigo-500 shrink-0" />
+            <div className={`w-2 h-2 rounded-full ${colors.dot} shrink-0`} />
             <div className="flex-1 min-w-0 text-sm">
               <span className="text-zinc-800 dark:text-zinc-200">{formatShort(trip.entry)}</span>
               <span className="text-zinc-400 mx-1.5">→</span>

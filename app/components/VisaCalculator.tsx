@@ -1,25 +1,36 @@
 "use client"
 
 import { useState, useEffect } from "react"
-import type { Trip, Rule } from "../lib/types"
+import type { Trip, Zone } from "../lib/types"
 import { getToday } from "../lib/dates"
 import { calcDaysUsedInWindow, calcMaxStayFrom } from "../lib/calculator"
+import { ZONE_COLOR_PALETTE } from "../lib/zones"
 import Calendar from "./Calendar"
 import TripList from "./TripList"
-
-const PRESETS: { label: string; maxDays: number; windowDays: number }[] = [
-  { label: "Schengen", maxDays: 90, windowDays: 180 },
-  { label: "Fiscality", maxDays: 180, windowDays: 365 },
-]
+import ZoneEditor from "./ZoneEditor"
 
 function genId(): string {
   return Math.random().toString(36).slice(2, 10)
 }
 
+const DEFAULT_ZONE: Zone = {
+  id: genId(),
+  name: "Schengen",
+  maxDays: 90,
+  windowDays: 180,
+  colorIdx: 0,
+}
+
+type ZoneEditorState =
+  | { mode: "add" }
+  | { mode: "edit"; zoneId: string }
+
 export default function VisaCalculator() {
   const today = getToday()
-  const [rule, setRule] = useState<Rule>({ maxDays: 90, windowDays: 180 })
+  const [zones, setZones] = useState<Zone[]>([])
+  const [activeZoneId, setActiveZoneId] = useState<string>("")
   const [trips, setTrips] = useState<Trip[]>([])
+  const [zoneEditorState, setZoneEditorState] = useState<ZoneEditorState | null>(null)
   const [ready, setReady] = useState(false)
 
   // Hydrate from localStorage after mount to avoid SSR mismatch
@@ -28,120 +39,219 @@ export default function VisaCalculator() {
       const raw = localStorage.getItem("slendar")
       if (raw) {
         const saved = JSON.parse(raw)
+
+        let loadedZones: Zone[]
+        let loadedActiveZoneId: string
+
+        if (Array.isArray(saved.zones) && saved.zones.length > 0) {
+          // New format
+          loadedZones = saved.zones
+          loadedActiveZoneId = saved.activeZoneId ?? saved.zones[0].id
+        } else {
+          // Migrate from old format (single rule)
+          const migratedZone: Zone = {
+            id: genId(),
+            name: "Schengen",
+            maxDays: saved.rule?.maxDays ?? 90,
+            windowDays: saved.rule?.windowDays ?? 180,
+            colorIdx: 0,
+          }
+          loadedZones = [migratedZone]
+          loadedActiveZoneId = migratedZone.id
+        }
+
+        // eslint-disable-next-line react-hooks/set-state-in-effect
+        setZones(loadedZones)
+        setActiveZoneId(loadedActiveZoneId)
+
         if (Array.isArray(saved.trips)) {
-          // eslint-disable-next-line react-hooks/set-state-in-effect
-          setTrips(saved.trips)
+          const firstZoneId = loadedZones[0].id
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          setTrips(saved.trips.map((t: any) => ({
+            ...t,
+            zoneId: t.zoneId ?? firstZoneId,
+          })))
         }
-        if (saved.rule) {
-          setRule(saved.rule)
-        }
+      } else {
+        // Fresh start
+        setZones([DEFAULT_ZONE])
+        setActiveZoneId(DEFAULT_ZONE.id)
       }
     } catch {
-      /* ignore corrupt data */
+      setZones([DEFAULT_ZONE])
+      setActiveZoneId(DEFAULT_ZONE.id)
     }
     setReady(true)
   }, [])
 
   useEffect(() => {
     if (!ready) return
-    localStorage.setItem("slendar", JSON.stringify({ trips, rule }))
-  }, [trips, rule, ready])
+    localStorage.setItem("slendar", JSON.stringify({ zones, activeZoneId, trips }))
+  }, [zones, activeZoneId, trips, ready])
+
+  // --- Zone management ---
+
+  function addZone() {
+    const newZone: Zone = {
+      id: genId(),
+      name: "",
+      maxDays: 90,
+      windowDays: 180,
+      colorIdx: zones.length % ZONE_COLOR_PALETTE.length,
+    }
+    setZones(prev => [...prev, newZone])
+    setActiveZoneId(newZone.id)
+    setZoneEditorState({ mode: "edit", zoneId: newZone.id })
+  }
+
+  function saveZone(updated: Zone) {
+    setZones(prev => prev.map(z => z.id === updated.id ? updated : z))
+    setZoneEditorState(null)
+  }
+
+  function deleteZone(id: string) {
+    if (zones.length === 1) return
+    const remaining = zones.filter(z => z.id !== id)
+    const nextActiveId = activeZoneId === id ? remaining[0].id : activeZoneId
+    setZones(remaining)
+    setActiveZoneId(nextActiveId)
+    setTrips(prev => prev.filter(t => t.zoneId !== id))
+    if (zoneEditorState && "zoneId" in zoneEditorState && zoneEditorState.zoneId === id) {
+      setZoneEditorState(null)
+    }
+  }
+
+  // --- Trip management ---
 
   function addTrip(entry: string, exit: string) {
-    setTrips((prev) => [
+    setTrips(prev => [
       ...prev,
-      { id: genId(), entry, exit, exitCounts: false },
+      { id: genId(), entry, exit, exitCounts: false, zoneId: activeZoneId },
     ])
   }
 
   function deleteTrip(id: string) {
-    setTrips((prev) => prev.filter((t) => t.id !== id))
+    setTrips(prev => prev.filter(t => t.id !== id))
   }
 
   function toggleExitCounts(id: string) {
-    setTrips((prev) =>
-      prev.map((t) => (t.id === id ? { ...t, exitCounts: !t.exitCounts } : t)),
+    setTrips(prev =>
+      prev.map(t => (t.id === id ? { ...t, exitCounts: !t.exitCounts } : t)),
     )
   }
 
-  const daysUsed = calcDaysUsedInWindow(trips, rule.windowDays, today)
-  const daysRemaining = rule.maxDays - daysUsed
-  const maxStay = calcMaxStayFrom(trips, rule, today)
-  const usedPct = Math.min(100, (daysUsed / rule.maxDays) * 100)
+  // --- Derived values for active zone ---
+
+  const activeZone = zones.find(z => z.id === activeZoneId) ?? zones[0]
+  const zoneTrips = trips.filter(t => t.zoneId === activeZone?.id)
+
+  const daysUsed = activeZone
+    ? calcDaysUsedInWindow(zoneTrips, activeZone.windowDays, today)
+    : 0
+  const daysRemaining = activeZone ? activeZone.maxDays - daysUsed : 0
+  const maxStay = activeZone
+    ? calcMaxStayFrom(zoneTrips, { maxDays: activeZone.maxDays, windowDays: activeZone.windowDays }, today)
+    : null
+  const usedPct = activeZone
+    ? Math.min(100, (daysUsed / activeZone.maxDays) * 100)
+    : 0
 
   const availableDays = maxStay ? maxStay.days : 0
 
   const statusColor = !maxStay
     ? "text-red-500"
-    : availableDays <= rule.maxDays * 0.2
+    : availableDays <= (activeZone?.maxDays ?? 90) * 0.2
       ? "text-amber-500"
       : "text-emerald-500"
 
   const barColor = !maxStay
     ? "bg-red-500"
-    : availableDays <= rule.maxDays * 0.2
+    : availableDays <= (activeZone?.maxDays ?? 90) * 0.2
       ? "bg-amber-400"
       : "bg-emerald-500"
+
+  // Zone editor draft zone (the zone being edited/created)
+  const editorZone: Zone | null =
+    zoneEditorState?.mode === "edit"
+      ? (zones.find(z => z.id === zoneEditorState.zoneId) ?? null)
+      : zoneEditorState?.mode === "add"
+        ? null
+        : null
 
   if (!ready) return null
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950 font-(family-name:--font-geist-sans)">
       <div className="max-w-5xl mx-auto px-4 py-10 space-y-4">
-        {/* Header + rule config */}
-        <div>
+        {/* Header + zones */}
+        <div className="space-y-3">
           <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight">
             Stay calculator
           </h1>
-          <div className="flex flex-wrap items-center gap-2 mt-3">
-            <span className="text-sm text-zinc-500">Max</span>
-            <input
-              type="number"
-              min={1}
-              max={365}
-              value={rule.maxDays}
-              onChange={(e) =>
-                setRule((r) => ({
-                  ...r,
-                  maxDays: Math.max(1, Number(e.target.value)),
-                }))
-              }
-              className="w-16 text-sm border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-            <span className="text-sm text-zinc-500">days in any rolling</span>
-            <input
-              type="number"
-              min={1}
-              max={730}
-              value={rule.windowDays}
-              onChange={(e) =>
-                setRule((r) => ({
-                  ...r,
-                  windowDays: Math.max(1, Number(e.target.value)),
-                }))
-              }
-              className="w-20 text-sm border border-zinc-300 dark:border-zinc-700 rounded-md px-2 py-1 bg-white dark:bg-zinc-900 text-zinc-900 dark:text-zinc-50 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-            <span className="text-sm text-zinc-500">days</span>
-            <div className="flex gap-1.5 ml-1">
-              {PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  onClick={() =>
-                    setRule({ maxDays: p.maxDays, windowDays: p.windowDays })
-                  }
-                  className={`px-2.5 py-1 text-xs rounded-full border transition-colors ${
-                    rule.maxDays === p.maxDays &&
-                    rule.windowDays === p.windowDays
-                      ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent"
-                      : "border-zinc-300 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:border-zinc-500 dark:hover:border-zinc-400"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-            </div>
+
+          {/* Zone tabs */}
+          <div className="flex flex-wrap items-center gap-2">
+            {zones.map(zone => {
+              const colors = ZONE_COLOR_PALETTE[zone.colorIdx % ZONE_COLOR_PALETTE.length]
+              const isActive = zone.id === activeZoneId
+              return (
+                <div key={zone.id} className="flex items-center gap-1">
+                  <button
+                    onClick={() => {
+                      setActiveZoneId(zone.id)
+                      setZoneEditorState(null)
+                    }}
+                    className={`flex items-center gap-1.5 px-3 py-1 text-sm rounded-full border transition-colors ${
+                      isActive
+                        ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent"
+                        : "border-zinc-300 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:border-zinc-500 dark:hover:border-zinc-400"
+                    }`}
+                  >
+                    <span className={`w-2 h-2 rounded-full shrink-0 ${colors.dot}`} />
+                    {zone.name || <span className="italic text-zinc-400">unnamed</span>}
+                  </button>
+                  {isActive && (
+                    <button
+                      onClick={() => setZoneEditorState(
+                        zoneEditorState?.mode === "edit" && "zoneId" in zoneEditorState && zoneEditorState.zoneId === zone.id
+                          ? null
+                          : { mode: "edit", zoneId: zone.id }
+                      )}
+                      className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors px-1 text-base leading-none"
+                      aria-label="Edit zone"
+                    >
+                      ✎
+                    </button>
+                  )}
+                  {zones.length > 1 && (
+                    <button
+                      onClick={() => deleteZone(zone.id)}
+                      className="text-zinc-300 dark:text-zinc-600 hover:text-red-400 transition-colors text-lg leading-none"
+                      aria-label="Delete zone"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+            <button
+              onClick={addZone}
+              className="px-3 py-1 text-sm rounded-full border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 hover:border-zinc-400 dark:hover:border-zinc-500 hover:text-zinc-500 transition-colors"
+            >
+              + Add zone
+            </button>
           </div>
+
+          {/* Zone editor */}
+          {zoneEditorState && editorZone && (
+            <ZoneEditor
+              zone={editorZone}
+              title={zoneEditorState.mode === "add" ? "New zone" : "Edit zone"}
+              onSave={saveZone}
+              onCancel={() => setZoneEditorState(null)}
+            />
+          )}
         </div>
 
         {/* Summary */}
@@ -150,9 +260,7 @@ export default function VisaCalculator() {
             <p className="text-[10px] uppercase tracking-widest text-zinc-400">
               Days available from today
             </p>
-            <p
-              className={`text-6xl font-bold tabular-nums mt-0.5 ${statusColor}`}
-            >
+            <p className={`text-6xl font-bold tabular-nums mt-0.5 ${statusColor}`}>
               {availableDays >= 365 ? "365+" : availableDays}
             </p>
             {maxStay && maxStay.days < 365 && (
@@ -175,10 +283,9 @@ export default function VisaCalculator() {
             </div>
             {maxStay ? (
               <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                {daysRemaining} of {rule.maxDays} days left in current window
+                {daysRemaining} of {activeZone?.maxDays} days left in current window
                 <span className="text-zinc-400">
-                  {" "}
-                  · snapshot as of today, last {rule.windowDays} days
+                  {" "}· snapshot as of today, last {activeZone?.windowDays} days
                 </span>
               </p>
             ) : (
@@ -191,17 +298,23 @@ export default function VisaCalculator() {
 
         {/* Calendar */}
         <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5">
-          <Calendar trips={trips} rule={rule} onAddTrip={addTrip} />
+          <Calendar
+            trips={trips}
+            zones={zones}
+            activeZoneId={activeZoneId}
+            onAddTrip={addTrip}
+          />
         </div>
 
-        {/* Trip list */}
-        {trips.length > 0 && (
+        {/* Trip list — filtered to active zone */}
+        {zoneTrips.length > 0 && (
           <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5">
             <p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-3">
-              Trips
+              Trips · {activeZone?.name}
             </p>
             <TripList
-              trips={trips}
+              trips={zoneTrips}
+              zones={zones}
               onDelete={deleteTrip}
               onToggleExitCounts={toggleExitCounts}
             />
