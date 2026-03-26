@@ -170,7 +170,7 @@ export default function Calendar({
         >
           ‹
         </button>
-        <div className="flex gap-4 sm:gap-10 flex-1 justify-between">
+        <div className="md:flex gap-4 hidden md:gap-10 flex-1 justify-between">
           {months.map((m) => (
             <span
               key={`${m.year}-${m.month}`}
@@ -193,7 +193,15 @@ export default function Calendar({
         {months.map(({ year, month }) => {
           const cells = getMonthGrid(year, month)
           return (
-            <div key={`${year}-${month}`}>
+            <div
+              key={`${year}-${month}`}
+              className="md:border-none border-b border-zinc-600 dark:border-zinc-400"
+            >
+              <div className="md:hidden flex justify-center">
+                <span className="font-medium text-zinc-600 dark:text-zinc-400 text-center">
+                  {formatMonthYear(year, month)}
+                </span>
+              </div>
               {/* Weekday header */}
               <div className="grid grid-cols-7 mb-1">
                 {WEEKDAYS.map((d) => (

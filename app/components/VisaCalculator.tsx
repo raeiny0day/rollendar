@@ -185,14 +185,18 @@ export default function VisaCalculator() {
       <div className="max-w-5xl mx-auto px-4 py-10 space-y-4">
         {/* Header + zones */}
         <div className="space-y-3">
-          <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight">
-            Stay calculator
-          </h1>
+          <div>
+            <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight">
+              Slendar
+            </h1>
+            <h2>the easiest stay calculator</h2>
+          </div>
 
           {/* Zone tabs */}
           <div className="flex flex-wrap items-center gap-2">
-            {zones.map(zone => {
-              const colors = ZONE_COLOR_PALETTE[zone.colorIdx % ZONE_COLOR_PALETTE.length]
+            {zones.map((zone) => {
+              const colors =
+                ZONE_COLOR_PALETTE[zone.colorIdx % ZONE_COLOR_PALETTE.length]
               const isActive = zone.id === activeZoneId
               return (
                 <div key={zone.id} className="flex items-center gap-1">
@@ -207,16 +211,24 @@ export default function VisaCalculator() {
                         : "border-zinc-300 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:border-zinc-500 dark:hover:border-zinc-400"
                     }`}
                   >
-                    <span className={`w-2 h-2 rounded-full shrink-0 ${colors.dot}`} />
-                    {zone.name || <span className="italic text-zinc-400">unnamed</span>}
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${colors.dot}`}
+                    />
+                    {zone.name || (
+                      <span className="italic text-zinc-400">unnamed</span>
+                    )}
                   </button>
                   {isActive && (
                     <button
-                      onClick={() => setZoneEditorState(
-                        zoneEditorState?.mode === "edit" && "zoneId" in zoneEditorState && zoneEditorState.zoneId === zone.id
-                          ? null
-                          : { mode: "edit", zoneId: zone.id }
-                      )}
+                      onClick={() =>
+                        setZoneEditorState(
+                          zoneEditorState?.mode === "edit" &&
+                            "zoneId" in zoneEditorState &&
+                            zoneEditorState.zoneId === zone.id
+                            ? null
+                            : { mode: "edit", zoneId: zone.id },
+                        )
+                      }
                       className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors px-1 text-base leading-none"
                       aria-label="Edit zone"
                     >
@@ -260,7 +272,9 @@ export default function VisaCalculator() {
             <p className="text-[10px] uppercase tracking-widest text-zinc-400">
               Days available from today
             </p>
-            <p className={`text-6xl font-bold tabular-nums mt-0.5 ${statusColor}`}>
+            <p
+              className={`text-6xl font-bold tabular-nums mt-0.5 ${statusColor}`}
+            >
               {availableDays >= 365 ? "365+" : availableDays}
             </p>
             {maxStay && maxStay.days < 365 && (
@@ -283,9 +297,11 @@ export default function VisaCalculator() {
             </div>
             {maxStay ? (
               <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                {daysRemaining} of {activeZone?.maxDays} days left in current window
+                {daysRemaining} of {activeZone?.maxDays} days left in current
+                window
                 <span className="text-zinc-400">
-                  {" "}· snapshot as of today, last {activeZone?.windowDays} days
+                  {" "}
+                  · snapshot as of today, last {activeZone?.windowDays} days
                 </span>
               </p>
             ) : (
