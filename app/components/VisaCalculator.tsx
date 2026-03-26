@@ -8,6 +8,7 @@ import { ZONE_COLOR_PALETTE } from "../lib/zones"
 import Calendar from "./Calendar"
 import TripList from "./TripList"
 import ZoneEditor from "./ZoneEditor"
+import { Dialog, DialogContent, DialogFooter } from "./ui/dialog"
 
 function genId(): string {
   return Math.random().toString(36).slice(2, 10)
@@ -32,6 +33,8 @@ export default function VisaCalculator() {
   const [trips, setTrips] = useState<Trip[]>([])
   const [zoneEditorState, setZoneEditorState] = useState<ZoneEditorState | null>(null)
   const [ready, setReady] = useState(false)
+  const [pendingTrip, setPendingTrip] = useState<{ entry: string; exit: string } | null>(null)
+  const [overlappingTrips, setOverlappingTrips] = useState<Trip[]>([])
 
   // Hydrate from localStorage after mount to avoid SSR mismatch
   useEffect(() => {
@@ -124,10 +127,29 @@ export default function VisaCalculator() {
   // --- Trip management ---
 
   function addTrip(entry: string, exit: string) {
+    const conflicts = trips.filter(
+      t => t.zoneId === activeZoneId && t.entry <= exit && entry <= t.exit,
+    )
+    if (conflicts.length > 0) {
+      setPendingTrip({ entry, exit })
+      setOverlappingTrips(conflicts)
+      return
+    }
     setTrips(prev => [
       ...prev,
-      { id: genId(), entry, exit, exitCounts: false, zoneId: activeZoneId },
+      { id: genId(), entry, exit, exitCounts: true, zoneId: activeZoneId },
     ])
+  }
+
+  function confirmReplace() {
+    if (!pendingTrip) return
+    const conflictIds = new Set(overlappingTrips.map(t => t.id))
+    setTrips(prev => [
+      ...prev.filter(t => !conflictIds.has(t.id)),
+      { id: genId(), entry: pendingTrip.entry, exit: pendingTrip.exit, exitCounts: true, zoneId: activeZoneId },
+    ])
+    setPendingTrip(null)
+    setOverlappingTrips([])
   }
 
   function deleteTrip(id: string) {
@@ -337,6 +359,43 @@ export default function VisaCalculator() {
           </div>
         )}
       </div>
+
+      <Dialog
+        open={pendingTrip !== null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setPendingTrip(null)
+            setOverlappingTrips([])
+          }
+        }}
+      >
+        <DialogContent
+          title="Overlapping stay"
+          description={
+            overlappingTrips.length === 1
+              ? `This trip overlaps with an existing stay (${overlappingTrips[0].entry} → ${overlappingTrips[0].exit}). Replace it?`
+              : `This trip overlaps with ${overlappingTrips.length} existing stays. Replace them?`
+          }
+        >
+          <DialogFooter>
+            <button
+              onClick={() => {
+                setPendingTrip(null)
+                setOverlappingTrips([])
+              }}
+              className="px-4 py-2 text-sm rounded-lg border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-50 dark:hover:bg-zinc-800 transition-colors"
+            >
+              Cancel
+            </button>
+            <button
+              onClick={confirmReplace}
+              className="px-4 py-2 text-sm rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 hover:bg-zinc-700 dark:hover:bg-zinc-300 transition-colors"
+            >
+              Replace
+            </button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

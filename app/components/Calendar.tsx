@@ -95,6 +95,11 @@ export default function Calendar({
     if (!selStart) {
       setSelStart(dateStr)
     } else {
+      if (dateStr === selStart) {
+        setSelStart(null)
+        setHovered(null)
+        return
+      }
       const a = parseDate(selStart)
       const b = parseDate(dateStr)
       const [entry, exit] = a <= b ? [selStart, dateStr] : [dateStr, selStart]
