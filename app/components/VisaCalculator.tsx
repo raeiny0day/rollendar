@@ -9,6 +9,7 @@ import Calendar from "./Calendar"
 import TripList from "./TripList"
 import ZoneEditor from "./ZoneEditor"
 import { Dialog, DialogContent, DialogFooter } from "./ui/dialog"
+import { XIcon, PencilIcon } from "lucide-react"
 
 function genId(): string {
   return Math.random().toString(36).slice(2, 10)
@@ -22,18 +23,20 @@ const DEFAULT_ZONE: Zone = {
   colorIdx: 0,
 }
 
-type ZoneEditorState =
-  | { mode: "add" }
-  | { mode: "edit"; zoneId: string }
+type ZoneEditorState = { mode: "add" } | { mode: "edit"; zoneId: string }
 
 export default function VisaCalculator() {
   const today = getToday()
   const [zones, setZones] = useState<Zone[]>([])
   const [activeZoneId, setActiveZoneId] = useState<string>("")
   const [trips, setTrips] = useState<Trip[]>([])
-  const [zoneEditorState, setZoneEditorState] = useState<ZoneEditorState | null>(null)
+  const [zoneEditorState, setZoneEditorState] =
+    useState<ZoneEditorState | null>(null)
   const [ready, setReady] = useState(false)
-  const [pendingTrip, setPendingTrip] = useState<{ entry: string; exit: string } | null>(null)
+  const [pendingTrip, setPendingTrip] = useState<{
+    entry: string
+    exit: string
+  } | null>(null)
   const [overlappingTrips, setOverlappingTrips] = useState<Trip[]>([])
 
   // Hydrate from localStorage after mount to avoid SSR mismatch
@@ -69,11 +72,13 @@ export default function VisaCalculator() {
 
         if (Array.isArray(saved.trips)) {
           const firstZoneId = loadedZones[0].id
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          setTrips(saved.trips.map((t: any) => ({
-            ...t,
-            zoneId: t.zoneId ?? firstZoneId,
-          })))
+          setTrips(
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            saved.trips.map((t: any) => ({
+              ...t,
+              zoneId: t.zoneId ?? firstZoneId,
+            })),
+          )
         }
       } else {
         // Fresh start
@@ -89,7 +94,10 @@ export default function VisaCalculator() {
 
   useEffect(() => {
     if (!ready) return
-    localStorage.setItem("slendar", JSON.stringify({ zones, activeZoneId, trips }))
+    localStorage.setItem(
+      "slendar",
+      JSON.stringify({ zones, activeZoneId, trips }),
+    )
   }, [zones, activeZoneId, trips, ready])
 
   // --- Zone management ---
@@ -97,29 +105,33 @@ export default function VisaCalculator() {
   function addZone() {
     const newZone: Zone = {
       id: genId(),
-      name: "",
+      name: `Zone ${zones.length + 1}`,
       maxDays: 90,
       windowDays: 180,
       colorIdx: zones.length % ZONE_COLOR_PALETTE.length,
     }
-    setZones(prev => [...prev, newZone])
+    setZones((prev) => [...prev, newZone])
     setActiveZoneId(newZone.id)
     setZoneEditorState({ mode: "edit", zoneId: newZone.id })
   }
 
   function saveZone(updated: Zone) {
-    setZones(prev => prev.map(z => z.id === updated.id ? updated : z))
+    setZones((prev) => prev.map((z) => (z.id === updated.id ? updated : z)))
     setZoneEditorState(null)
   }
 
   function deleteZone(id: string) {
     if (zones.length === 1) return
-    const remaining = zones.filter(z => z.id !== id)
+    const remaining = zones.filter((z) => z.id !== id)
     const nextActiveId = activeZoneId === id ? remaining[0].id : activeZoneId
     setZones(remaining)
     setActiveZoneId(nextActiveId)
-    setTrips(prev => prev.filter(t => t.zoneId !== id))
-    if (zoneEditorState && "zoneId" in zoneEditorState && zoneEditorState.zoneId === id) {
+    setTrips((prev) => prev.filter((t) => t.zoneId !== id))
+    if (
+      zoneEditorState &&
+      "zoneId" in zoneEditorState &&
+      zoneEditorState.zoneId === id
+    ) {
       setZoneEditorState(null)
     }
   }
@@ -127,15 +139,20 @@ export default function VisaCalculator() {
   // --- Trip management ---
 
   function addTrip(entry: string, exit: string) {
-    const conflicts = trips.filter(
-      t => t.zoneId === activeZoneId && t.entry <= exit && entry <= t.exit,
-    )
+    const conflicts = trips.filter((t) => {
+      // Disabling zone check for conflicting stay because they happen across different zones.
+      /* if (t.zoneId !== activeZoneId) {
+        return false
+      } */
+      // it used to be <= before, but that caused issues with back-to-back trips where exit = entry of next trip
+      return t.entry < exit && entry < t.exit
+    })
     if (conflicts.length > 0) {
       setPendingTrip({ entry, exit })
       setOverlappingTrips(conflicts)
       return
     }
-    setTrips(prev => [
+    setTrips((prev) => [
       ...prev,
       { id: genId(), entry, exit, exitCounts: true, zoneId: activeZoneId },
     ])
@@ -143,36 +160,46 @@ export default function VisaCalculator() {
 
   function confirmReplace() {
     if (!pendingTrip) return
-    const conflictIds = new Set(overlappingTrips.map(t => t.id))
-    setTrips(prev => [
-      ...prev.filter(t => !conflictIds.has(t.id)),
-      { id: genId(), entry: pendingTrip.entry, exit: pendingTrip.exit, exitCounts: true, zoneId: activeZoneId },
+    const conflictIds = new Set(overlappingTrips.map((t) => t.id))
+    setTrips((prev) => [
+      ...prev.filter((t) => !conflictIds.has(t.id)),
+      {
+        id: genId(),
+        entry: pendingTrip.entry,
+        exit: pendingTrip.exit,
+        exitCounts: true,
+        zoneId: activeZoneId,
+      },
     ])
     setPendingTrip(null)
     setOverlappingTrips([])
   }
 
   function deleteTrip(id: string) {
-    setTrips(prev => prev.filter(t => t.id !== id))
+    setTrips((prev) => prev.filter((t) => t.id !== id))
   }
 
   function toggleExitCounts(id: string) {
-    setTrips(prev =>
-      prev.map(t => (t.id === id ? { ...t, exitCounts: !t.exitCounts } : t)),
+    setTrips((prev) =>
+      prev.map((t) => (t.id === id ? { ...t, exitCounts: !t.exitCounts } : t)),
     )
   }
 
   // --- Derived values for active zone ---
 
-  const activeZone = zones.find(z => z.id === activeZoneId) ?? zones[0]
-  const zoneTrips = trips.filter(t => t.zoneId === activeZone?.id)
+  const activeZone = zones.find((z) => z.id === activeZoneId) ?? zones[0]
+  const zoneTrips = trips.filter((t) => t.zoneId === activeZone?.id)
 
   const daysUsed = activeZone
     ? calcDaysUsedInWindow(zoneTrips, activeZone.windowDays, today)
     : 0
   const daysRemaining = activeZone ? activeZone.maxDays - daysUsed : 0
   const maxStay = activeZone
-    ? calcMaxStayFrom(zoneTrips, { maxDays: activeZone.maxDays, windowDays: activeZone.windowDays }, today)
+    ? calcMaxStayFrom(
+        zoneTrips,
+        { maxDays: activeZone.maxDays, windowDays: activeZone.windowDays },
+        today,
+      )
     : null
   const usedPct = activeZone
     ? Math.min(100, (daysUsed / activeZone.maxDays) * 100)
@@ -195,7 +222,7 @@ export default function VisaCalculator() {
   // Zone editor draft zone (the zone being edited/created)
   const editorZone: Zone | null =
     zoneEditorState?.mode === "edit"
-      ? (zones.find(z => z.id === zoneEditorState.zoneId) ?? null)
+      ? (zones.find((z) => z.id === zoneEditorState.zoneId) ?? null)
       : zoneEditorState?.mode === "add"
         ? null
         : null
@@ -215,26 +242,32 @@ export default function VisaCalculator() {
           </div>
 
           {/* Zone tabs */}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-4">
             {zones.map((zone) => {
               const colors =
                 ZONE_COLOR_PALETTE[zone.colorIdx % ZONE_COLOR_PALETTE.length]
               const isActive = zone.id === activeZoneId
               return (
-                <div key={zone.id} className="flex items-center gap-1">
+                <div
+                  key={zone.id}
+                  className={`flex items-center rounded-full border pr-2 transition-all duration-75 ${
+                    isActive
+                      ? "bg-zinc-900 dark:bg-zinc-200 text-white dark:text-zinc-900 border-transparent"
+                      : "border-zinc-300 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:border-zinc-500 dark:hover:border-zinc-400"
+                  }`}
+                >
                   <button
                     onClick={() => {
                       setActiveZoneId(zone.id)
                       setZoneEditorState(null)
                     }}
-                    className={`flex items-center gap-1.5 px-3 py-1 text-sm rounded-full border transition-colors ${
-                      isActive
-                        ? "bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 border-transparent"
-                        : "border-zinc-300 dark:border-zinc-700 text-zinc-500 dark:text-zinc-400 hover:border-zinc-500 dark:hover:border-zinc-400"
-                    }`}
+                    onDoubleClick={() =>
+                      setZoneEditorState({ mode: "edit", zoneId: zone.id })
+                    }
+                    className={`flex items-center gap-1.5 px-3 py-1 text-sm cursor-pointer`}
                   >
                     <span
-                      className={`w-2 h-2 rounded-full shrink-0 ${colors.dot}`}
+                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${colors.dot}`}
                     />
                     {zone.name || (
                       <span className="italic text-zinc-400">unnamed</span>
@@ -251,30 +284,34 @@ export default function VisaCalculator() {
                             : { mode: "edit", zoneId: zone.id },
                         )
                       }
-                      className="text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200 transition-colors px-1 text-base leading-none"
+                      className={`px-1 text-zinc-300 dark:text-zinc-600 ${colors.hoverInnerText}`}
                       aria-label="Edit zone"
                     >
-                      ✎
+                      <PencilIcon className="w-4 h-4 transition-colors stroke-2" />
                     </button>
                   )}
                   {zones.length > 1 && (
                     <button
                       onClick={() => deleteZone(zone.id)}
-                      className="text-zinc-300 dark:text-zinc-600 hover:text-red-400 transition-colors text-lg leading-none"
+                      className="px-1 text-zinc-300 dark:text-zinc-600 hover:text-rose-500"
                       aria-label="Delete zone"
                     >
-                      ×
+                      <XIcon className="w-4 h-4 transition-colors stroke-2" />
                     </button>
                   )}
                 </div>
               )
             })}
-            <button
-              onClick={addZone}
-              className="px-3 py-1 text-sm rounded-full border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 hover:border-zinc-400 dark:hover:border-zinc-500 hover:text-zinc-500 transition-colors"
-            >
-              + Add zone
-            </button>
+            {zones.length < 6 ? (
+              <button
+                onClick={addZone}
+                className="px-3 py-1 text-sm rounded-full border border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 hover:border-zinc-400 dark:hover:border-zinc-500 hover:text-zinc-500 transition-colors"
+              >
+                + Add zone
+              </button>
+            ) : (
+              <></>
+            )}
           </div>
 
           {/* Zone editor */}
@@ -289,7 +326,7 @@ export default function VisaCalculator() {
         </div>
 
         {/* Summary */}
-        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col sm:flex-row gap-5 sm:items-center">
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5 flex flex-col sm:flex-row gap-8 sm:items-center">
           <div className="shrink-0">
             <p className="text-[10px] uppercase tracking-widest text-zinc-400">
               Days available from today
@@ -306,7 +343,11 @@ export default function VisaCalculator() {
                   month: "short",
                   day: "numeric",
                   year: "numeric",
-                })}
+                })}{" "}
+                in{" "}
+                <span className="font-bold text-lg">
+                  {activeZone?.name || "the selected zone"} area
+                </span>
               </p>
             )}
           </div>
@@ -345,7 +386,18 @@ export default function VisaCalculator() {
         </div>
 
         {/* Trip list — filtered to active zone */}
-        {zoneTrips.length > 0 && (
+        <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5">
+          <p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-3">
+            Trips
+          </p>
+          <TripList
+            trips={trips}
+            zones={zones}
+            onDelete={deleteTrip}
+            onToggleExitCounts={toggleExitCounts}
+          />
+        </div>
+        {/* zoneTrips.length > 0 && (
           <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-200 dark:border-zinc-800 p-5">
             <p className="text-[10px] uppercase tracking-widest text-zinc-400 mb-3">
               Trips · {activeZone?.name}
@@ -357,7 +409,7 @@ export default function VisaCalculator() {
               onToggleExitCounts={toggleExitCounts}
             />
           </div>
-        )}
+        ) */}
       </div>
 
       <Dialog

@@ -1,19 +1,29 @@
-'use client'
+"use client"
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect } from "react"
 import type { Trip, Zone } from "../lib/types"
 import {
   parseDate,
-  formatDate,
   getToday,
   isSameDay,
   formatMonthYear,
   getMonthGrid,
-} from '../lib/dates'
-import { isDayInTrip, tripEffectiveLastDay, isDayInWindow } from '../lib/calculator'
+} from "../lib/dates"
+import {
+  isDayInTrip,
+  tripEffectiveLastDay,
+  isDayInWindow,
+} from "../lib/calculator"
 import { ZONE_COLOR_PALETTE, type ZoneColorScheme } from "../lib/zones"
+import { cn } from "../lib/theme"
 
-const WEEKDAYS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']
+const WEEKDAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"]
+
+type ZoneColorSchemeWithTripInfo = ZoneColorScheme & {
+  isTripStart: boolean
+  isTripEnd: boolean
+  isSolo: boolean
+}
 
 type Props = {
   trips: Trip[]
@@ -95,11 +105,14 @@ export default function Calendar({
     if (!selStart) {
       setSelStart(dateStr)
     } else {
+      // Decided not to block a single-day trip.
+      /*
       if (dateStr === selStart) {
         setSelStart(null)
         setHovered(null)
         return
       }
+      */
       const a = parseDate(selStart)
       const b = parseDate(dateStr)
       const [entry, exit] = a <= b ? [selStart, dateStr] : [dateStr, selStart]
@@ -117,20 +130,36 @@ export default function Calendar({
       : false
 
     let inTrip = false
-    let isTripStart = false
-    let isTripEnd = false
-    let tripColors: ZoneColorScheme | null = null
+    let isEdge = false
+    const tripColors: ZoneColorSchemeWithTripInfo[] = []
 
     for (const trip of trips) {
+      let isTripStart = false
+      let isTripEnd = false
       if (!isDayInTrip(dateStr, trip)) continue
       inTrip = true
       if (trip.entry === dateStr) isTripStart = true
-      if (isSameDay(tripEffectiveLastDay(trip), d)) isTripEnd = true
-      // First matching trip wins for color (trips rarely overlap)
-      if (!tripColors) {
+      if (isSameDay(tripEffectiveLastDay(trip, true), d)) isTripEnd = true
+      // Maximum of two overlapping trips, otherwise just use the first two zones' colors
+      if (tripColors.length < 2) {
         const zone = zones.find((z) => z.id === trip.zoneId)
-        tripColors =
-          ZONE_COLOR_PALETTE[(zone?.colorIdx ?? 0) % ZONE_COLOR_PALETTE.length]
+        if (!isEdge && (isTripEnd || isTripStart)) {
+          isEdge = true
+          /* console.log(
+            `isTripEnd: ${dateStr}, trip entry: ${trip.entry}, effective last day: ${formatDate(tripEffectiveLastDay(trip, true))}`,
+          ) */
+        }
+        /* if (isTripStart) {
+          console.log(`isTripStart: ${dateStr}, trip exit: ${trip.exit}`)
+        } */
+        tripColors.push({
+          ...ZONE_COLOR_PALETTE[
+            (zone?.colorIdx ?? 0) % ZONE_COLOR_PALETTE.length
+          ],
+          isTripStart,
+          isTripEnd,
+          isSolo: isTripStart && isTripEnd,
+        })
       }
     }
 
@@ -149,9 +178,7 @@ export default function Calendar({
       isToday,
       inWindow,
       inTrip,
-      isTripStart,
-      isTripEnd,
-      solo: isTripStart && isTripEnd,
+      isEdge,
       tripColors,
       inSel,
       isSelStart,
@@ -171,7 +198,7 @@ export default function Calendar({
       <div className="flex items-center justify-between mb-5">
         <button
           onClick={prevMonth}
-          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 transition-colors text-xl leading-none"
+          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-300 transition-colors text-2xl leading-none"
         >
           ‹
         </button>
@@ -179,7 +206,7 @@ export default function Calendar({
           {months.map((m) => (
             <span
               key={`${m.year}-${m.month}`}
-              className="flex-1 text-xs sm:text-sm font-medium text-zinc-600 dark:text-zinc-400 text-center w-24 sm:w-32"
+              className="flex-1 text-xs sm:text-sm font-medium text-zinc-400 dark:text-zinc-300 text-center w-24 sm:w-32"
             >
               {formatMonthYear(m.year, m.month)}
             </span>
@@ -187,7 +214,7 @@ export default function Calendar({
         </div>
         <button
           onClick={nextMonth}
-          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-500 transition-colors text-xl leading-none"
+          className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-300 transition-colors text-2xl leading-none"
         >
           ›
         </button>
@@ -212,7 +239,7 @@ export default function Calendar({
                 {WEEKDAYS.map((d) => (
                   <div
                     key={d}
-                    className="text-center text-[10px] font-medium text-zinc-400 dark:text-zinc-600 py-1"
+                    className="text-center text-xs font-medium text-zinc-400 dark:text-zinc-400 py-1"
                   >
                     {d}
                   </div>
@@ -231,9 +258,7 @@ export default function Calendar({
                     isToday,
                     inWindow,
                     inTrip,
-                    isTripStart,
-                    isTripEnd,
-                    solo,
+                    isEdge,
                     tripColors,
                     inSel,
                     isSelStart,
@@ -244,67 +269,104 @@ export default function Calendar({
                   const dayNum = parseDate(dateStr).getDate()
 
                   let textColor = "text-zinc-700 dark:text-zinc-300"
-                  if (inTrip && (isTripStart || isTripEnd || solo))
-                    textColor = "text-white"
-                  if (inTrip && !isTripStart && !isTripEnd)
+                  if (inTrip && isEdge) textColor = "text-white"
+                  if (inTrip && !isEdge)
                     textColor =
-                      tripColors?.innerText ??
+                      tripColors.at(-1)?.innerText ??
                       "text-indigo-800 dark:text-indigo-200"
                   if (!inTrip && inSel && (isSelStart || isSelEnd))
                     textColor = "text-white"
                   if (!inTrip && inSel && !isSelStart && !isSelEnd)
-                    textColor = "text-sky-800 dark:text-sky-200"
+                    textColor =
+                      tripColors.at(-1)?.overrideInnerText ??
+                      "text-sky-800 dark:text-sky-200"
                   if (!inTrip && !inSel && isToday)
                     textColor = "text-indigo-600 dark:text-indigo-400 font-bold"
 
                   return (
                     <div
                       key={dateStr}
-                      className="relative h-9 flex items-center justify-center cursor-pointer select-none"
+                      className="relative h-9 flex items-center justify-center cursor-pointer select-none hover:font-bold"
                       onClick={() => handleClick(dateStr)}
                       onMouseEnter={() => {
                         if (selStart) setHovered(dateStr)
                       }}
                     >
                       {/* Rolling-window tint (behind everything) */}
-                      {inWindow && !inTrip && !inSel && (
-                        <div className="absolute inset-0 bg-blue-50 dark:bg-blue-950/30" />
+                      {inWindow /* && !inTrip */ && !inSel && (
+                        <div className="absolute inset-0 bg-blue-50 dark:bg-blue-950/20" />
+                      )}
+
+                      {/* Trip band + circle */}
+                      {inTrip && (
+                        <>
+                          {
+                            tripColors.map((color, index) => {
+                              if (color.isSolo) {
+                                return (
+                                  <div
+                                    key={`${dateStr}-${index}`}
+                                    className="absolute inset-0 bg-red-500"
+                                  />
+                                )
+                              }
+                              return (
+                                <div
+                                  key={`${dateStr}-${index}`}
+                                  className={cn(
+                                    "absolute inset-y-1",
+                                    color.band,
+                                    color.isTripEnd
+                                      ? "right-1/2 left-0"
+                                      : color.isTripStart
+                                        ? "right-0 left-1/2"
+                                        : "left-0 right-0",
+                                  )}
+                                />
+                              )
+                            })
+                          }
+                          {
+                            isEdge &&
+                              tripColors
+                                .slice(0)
+                                .toReversed()
+                                .map((tc, index) => {
+                                  return (
+                                    <div
+                                      key={`${dateStr}-circle-${index}`}
+                                      className={cn(
+                                        "absolute  rounded-full",
+                                        tc.circle,
+                                        {
+                                          "inset-1.5": index > 0,
+                                          "inset-1": index === 0,
+                                        },
+                                      )}
+                                    />
+                                  )
+                                })
+                          }
+                        </>
                       )}
 
                       {/* Selection preview */}
-                      {!inTrip && inSel && (
+                      {inSel && (
                         <>
                           {!selSolo && (
                             <div
                               className={[
-                                "absolute inset-y-1 bg-sky-200 dark:bg-sky-800/60",
+                                "absolute inset-y-1",
+                                tripColors.at(-1)?.overrideBand ??
+                                  "bg-green-200 dark:bg-green-800/60",
                                 isSelStart ? "left-1/2" : "left-0",
                                 isSelEnd ? "right-1/2" : "right-0",
                               ].join(" ")}
                             />
                           )}
                           {(isSelStart || isSelEnd || selSolo) && (
-                            <div className="absolute inset-1 rounded-full bg-sky-400 dark:bg-sky-600" />
-                          )}
-                        </>
-                      )}
-
-                      {/* Trip band + circle */}
-                      {inTrip && tripColors && (
-                        <>
-                          {!solo && (
                             <div
-                              className={[
-                                "absolute inset-y-1",
-                                tripColors.band,
-                                isTripStart ? "left-1/2" : "left-0",
-                                isTripEnd ? "right-1/2" : "right-0",
-                              ].join(" ")}
-                            />
-                          )}
-                          {(isTripStart || isTripEnd || solo) && (
-                            <div
-                              className={`absolute inset-1 rounded-full ${tripColors.circle}`}
+                              className={`absolute inset-1 rounded-full ${tripColors.at(-1)?.overrideBand ?? "bg-green-400 dark:bg-green-600"}`}
                             />
                           )}
                         </>
@@ -319,7 +381,7 @@ export default function Calendar({
                       )}
 
                       {/* Day number */}
-                      <span className={`relative z-10 text-xs ${textColor}`}>
+                      <span className={`relative z-10 text-sm ${textColor}`}>
                         {dayNum}
                       </span>
                     </div>

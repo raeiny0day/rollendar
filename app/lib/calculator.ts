@@ -1,8 +1,13 @@
 import type { Trip, Rule } from './types'
 import { parseDate, addDays, diffInDays, formatDate } from './dates'
 
-export function tripEffectiveLastDay(trip: Trip): Date {
+export function tripEffectiveLastDay(
+  trip: Trip,
+  /** For calendar graphic purposes only - override the exitCounts flag */
+  exitCounts = false,
+): Date {
   const exit = parseDate(trip.exit)
+  if (exitCounts) return exit
   return trip.exitCounts ? exit : addDays(exit, -1)
 }
 
@@ -47,7 +52,8 @@ export function calcMaxStayFrom(
     const stayDay = addDays(today, n)
     // Hypothetical trip: entered today, present on stayDay
     const hypo: Trip = {
-      id: '__hypo',
+      id: "__hypo",
+      zoneId: "",
       entry: formatDate(today),
       exit: formatDate(stayDay),
       exitCounts: true,
