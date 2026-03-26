@@ -306,7 +306,7 @@ export default function Calendar({
                                 return (
                                   <div
                                     key={`${dateStr}-${index}`}
-                                    className="absolute inset-0 bg-red-500"
+                                    /* className="absolute inset-0 bg-red-500" */
                                   />
                                 )
                               }

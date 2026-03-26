@@ -4,7 +4,7 @@ import { useState, useEffect } from "react"
 import type { Trip, Zone } from "../lib/types"
 import { getToday } from "../lib/dates"
 import { calcDaysUsedInWindow, calcMaxStayFrom } from "../lib/calculator"
-import { ZONE_COLOR_PALETTE } from "../lib/zones"
+import { ZONE_COLOR_PALETTE, ZONE_PRESETS } from "../lib/zones"
 import Calendar from "./Calendar"
 import TripList from "./TripList"
 import ZoneEditor from "./ZoneEditor"
@@ -16,10 +16,8 @@ function genId(): string {
 }
 
 const DEFAULT_ZONE: Zone = {
+  ...ZONE_PRESETS[0],
   id: genId(),
-  name: "Schengen",
-  maxDays: 90,
-  windowDays: 180,
   colorIdx: 0,
 }
 
@@ -346,7 +344,7 @@ export default function VisaCalculator() {
                 })}{" "}
                 in{" "}
                 <span className="font-bold text-lg">
-                  {activeZone?.name || "the selected zone"} area
+                  {activeZone?.name || "the selected zone"}
                 </span>
               </p>
             )}

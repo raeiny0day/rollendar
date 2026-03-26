@@ -92,10 +92,7 @@ export type ZonePreset = {
 }
 
 export const ZONE_PRESETS: ZonePreset[] = [
-  { name: "Schengen", maxDays: 90, windowDays: 180 },
-  { name: "UK – Standard Visitor", maxDays: 180, windowDays: 365 },
-  { name: "US – B1/B2", maxDays: 180, windowDays: 365 },
-  { name: "Canada – Visitor", maxDays: 180, windowDays: 365 },
-  { name: "Japan – Tourist", maxDays: 90, windowDays: 180 },
-  { name: "Australia – ETA", maxDays: 90, windowDays: 365 },
+  { name: "🇪🇺 Schengen", maxDays: 90, windowDays: 180 },
+  { name: "🇦🇺 Australia – Subclass 600", maxDays: 360, windowDays: 540 },
+  { name: "🇦🇪 UAE - VoA", maxDays: 90, windowDays: 180 },
 ]
