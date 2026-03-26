@@ -1,4 +1,4 @@
-# Slendar
+# Rollendar
 
 A visa stay tracker that calculates remaining days across multiple jurisdictions using rolling-window rules.
 

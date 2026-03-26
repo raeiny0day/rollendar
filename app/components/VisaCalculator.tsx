@@ -40,7 +40,7 @@ export default function VisaCalculator() {
   // Hydrate from localStorage after mount to avoid SSR mismatch
   useEffect(() => {
     try {
-      const raw = localStorage.getItem("slendar")
+      const raw = localStorage.getItem("rollendar") // <-- IGNORE, was "slendar" before
       if (raw) {
         const saved = JSON.parse(raw)
 
@@ -93,7 +93,7 @@ export default function VisaCalculator() {
   useEffect(() => {
     if (!ready) return
     localStorage.setItem(
-      "slendar",
+      "rollendar",
       JSON.stringify({ zones, activeZoneId, trips }),
     )
   }, [zones, activeZoneId, trips, ready])
@@ -233,10 +233,12 @@ export default function VisaCalculator() {
         {/* Header + zones */}
         <div className="space-y-3">
           <div>
-            <h1 className="text-xl font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight">
-              Slendar
+            <h1 className="text-2xl font-semibold text-zinc-900 dark:text-zinc-50 tracking-tight">
+              Rollendar
             </h1>
-            <h2>the easiest stay calculator</h2>
+            <h2 className="text-md font-medium text-zinc-700 dark:text-zinc-300 tracking-tight">
+              The simplest rolling-window stay calculator
+            </h2>
           </div>
 
           {/* Zone tabs */}
